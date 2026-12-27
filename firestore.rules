@@ -1,0 +1,464 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() &&
+        request.auth.token.email == 'jarifhidayah.53@gmail.com';
+    }
+
+    function isValidId(id) {
+      return id is string &&
+        id.size() >= 1 &&
+        id.size() <= 128 &&
+        id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidColor(color) {
+      return color is string &&
+        color.size() == 7 &&
+        color.matches('^#[0-9a-fA-F]{6}$');
+    }
+
+    function isValidOptionalUrl(url) {
+      return url is string &&
+        url.size() <= 500 &&
+        (url.size() == 0 || url.matches('^https://.*'));
+    }
+
+    function isValidOptionalAvatarData(dataUrl) {
+      return dataUrl is string &&
+        dataUrl.size() <= 28000 &&
+        (dataUrl.size() == 0 || dataUrl.matches('^data:image/jpeg;base64,.*'));
+    }
+
+    function isValidMentionsList(list) {
+      return list is list &&
+        list.size() <= 10 &&
+        (list.size() == 0 || (list[0] is string && list[0].size() >= 1 && list[0].size() <= 128));
+    }
+
+    // --- Validation Blueprints ---
+    function isValidMemberProfile(data) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'avatarUrl',
+          'avatarData',
+          'avatarColor',
+          'bio',
+          'statusText',
+          'isPublic',
+          'isOnline',
+          'lastSeen',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'avatarUrl',
+          'avatarData',
+          'avatarColor',
+          'bio',
+          'statusText',
+          'isPublic',
+          'isOnline',
+          'lastSeen',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.uid == request.auth.uid &&
+        data.displayName is string &&
+        data.displayName.size() >= 1 &&
+        data.displayName.size() <= 60 &&
+        isValidOptionalUrl(data.avatarUrl) &&
+        isValidOptionalAvatarData(data.avatarData) &&
+        isValidColor(data.avatarColor) &&
+        data.bio is string &&
+        data.bio.size() <= 180 &&
+        data.statusText is string &&
+        data.statusText.size() <= 80 &&
+        data.isPublic is bool &&
+        data.isPublic == true &&
+        data.isOnline is bool &&
+        data.lastSeen is timestamp &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateInfo(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.uid == request.auth.uid &&
+        data.email is string &&
+        data.email.size() >= 3 &&
+        data.email.size() <= 200 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidMessage(data) {
+      return data.keys().hasAll([
+          'id',
+          'roomId',
+          'senderId',
+          'senderName',
+          'senderAvatarColor',
+          'type',
+          'text',
+          'voiceDurationSec',
+          'voiceMimeType',
+          'mediaMimeType',
+          'mediaChunkCount',
+          'mediaFileName',
+          'mentionedUids',
+          'replyToId',
+          'replyToName',
+          'replyToPreview',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'roomId',
+          'senderId',
+          'senderName',
+          'senderAvatarColor',
+          'type',
+          'text',
+          'voiceDurationSec',
+          'voiceMimeType',
+          'mediaMimeType',
+          'mediaChunkCount',
+          'mediaFileName',
+          'mentionedUids',
+          'replyToId',
+          'replyToName',
+          'replyToPreview',
+          'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.roomId is string &&
+        data.roomId == 'adda-main' &&
+        isValidId(data.senderId) &&
+        data.senderId == request.auth.uid &&
+        data.senderName is string &&
+        data.senderName.size() >= 1 &&
+        data.senderName.size() <= 60 &&
+        isValidColor(data.senderAvatarColor) &&
+        data.type is string &&
+        (data.type == 'text' || data.type == 'voice' || data.type == 'image' || data.type == 'video') &&
+        data.text is string &&
+        data.text.size() <= 2000 &&
+        data.voiceDurationSec is number &&
+        data.voiceDurationSec >= 0 &&
+        data.voiceDurationSec <= 120 &&
+        data.voiceMimeType is string &&
+        data.voiceMimeType.size() <= 64 &&
+        data.mediaMimeType is string &&
+        data.mediaMimeType.size() <= 64 &&
+        data.mediaChunkCount is number &&
+        data.mediaChunkCount >= 0 &&
+        data.mediaChunkCount <= 6 &&
+        data.mediaFileName is string &&
+        data.mediaFileName.size() <= 120 &&
+        isValidMentionsList(data.mentionedUids) &&
+        data.replyToId is string &&
+        data.replyToId.size() <= 128 &&
+        data.replyToName is string &&
+        data.replyToName.size() <= 60 &&
+        data.replyToPreview is string &&
+        data.replyToPreview.size() <= 140 &&
+        data.createdAt is timestamp &&
+        (
+          (
+            data.type == 'text' &&
+            data.text.size() >= 1 &&
+            data.voiceDurationSec == 0 &&
+            data.voiceMimeType.size() == 0 &&
+            data.mediaChunkCount == 0 &&
+            data.mediaMimeType.size() == 0
+          ) ||
+          (
+            data.type == 'voice' &&
+            data.text.size() == 0 &&
+            data.voiceDurationSec > 0 &&
+            data.voiceMimeType.matches('^audio\\/[a-zA-Z0-9.+;= \\-]+$') &&
+            data.mediaChunkCount == 0 &&
+            data.mediaMimeType.size() == 0
+          ) ||
+          (
+            data.type == 'image' &&
+            data.voiceDurationSec == 0 &&
+            data.voiceMimeType.size() == 0 &&
+            data.mediaChunkCount >= 1 &&
+            data.mediaChunkCount <= 6 &&
+            data.mediaMimeType.matches('^image\\/[a-zA-Z0-9.+;= \\-]+$')
+          ) ||
+          (
+            data.type == 'video' &&
+            data.voiceDurationSec == 0 &&
+            data.voiceMimeType.size() == 0 &&
+            data.mediaChunkCount >= 1 &&
+            data.mediaChunkCount <= 6 &&
+            data.mediaMimeType.matches('^video\\/[a-zA-Z0-9.+;= \\-]+$')
+          )
+        );
+    }
+
+    function isValidVoiceClip(data) {
+      return data.keys().hasAll([
+          'id',
+          'roomId',
+          'senderId',
+          'mimeType',
+          'durationSec',
+          'audioBase64',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'roomId',
+          'senderId',
+          'mimeType',
+          'durationSec',
+          'audioBase64',
+          'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.roomId is string &&
+        data.roomId == 'adda-main' &&
+        isValidId(data.senderId) &&
+        data.senderId == request.auth.uid &&
+        data.mimeType is string &&
+        data.mimeType.size() >= 6 &&
+        data.mimeType.size() <= 64 &&
+        data.mimeType.matches('^audio\\/[a-zA-Z0-9.+;= \\-]+$') &&
+        data.durationSec is number &&
+        data.durationSec > 0 &&
+        data.durationSec <= 120 &&
+        data.audioBase64 is string &&
+        data.audioBase64.size() >= 64 &&
+        data.audioBase64.size() <= 480000 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidMediaClip(data) {
+      return data.keys().hasAll([
+          'id',
+          'roomId',
+          'senderId',
+          'mediaType',
+          'mimeType',
+          'fileName',
+          'chunkCount',
+          'sizeBytes',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'roomId',
+          'senderId',
+          'mediaType',
+          'mimeType',
+          'fileName',
+          'chunkCount',
+          'sizeBytes',
+          'createdAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.roomId is string &&
+        data.roomId == 'adda-main' &&
+        isValidId(data.senderId) &&
+        data.senderId == request.auth.uid &&
+        data.mediaType is string &&
+        (data.mediaType == 'image' || data.mediaType == 'video') &&
+        data.mimeType is string &&
+        data.mimeType.size() >= 6 &&
+        data.mimeType.size() <= 64 &&
+        data.mimeType.matches('^(image|video)\\/[a-zA-Z0-9.+;= \\-]+$') &&
+        data.fileName is string &&
+        data.fileName.size() <= 120 &&
+        data.chunkCount is number &&
+        data.chunkCount >= 1 &&
+        data.chunkCount <= 6 &&
+        data.sizeBytes is number &&
+        data.sizeBytes > 0 &&
+        data.sizeBytes <= 2100000 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidMediaChunk(data) {
+      return data.keys().hasAll(['index', 'senderId', 'data', 'createdAt']) &&
+        data.keys().hasOnly(['index', 'senderId', 'data', 'createdAt']) &&
+        data.index is number &&
+        data.index >= 0 &&
+        data.index < 6 &&
+        isValidId(data.senderId) &&
+        data.senderId == request.auth.uid &&
+        data.data is string &&
+        data.data.size() >= 1 &&
+        data.data.size() <= 480000 &&
+        data.createdAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // Public group member directory and live presence (zero PII)
+    match /members/{uid} {
+      allow get: if isVerifiedUser() && isValidId(uid);
+      allow list: if isVerifiedUser() && existing().isPublic == true;
+
+      allow create: if isOwner(uid) &&
+        isValidId(uid) &&
+        isValidMemberProfile(incoming()) &&
+        incoming().uid == uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        incoming().lastSeen == request.time;
+
+      allow update: if isOwner(uid) &&
+        isValidId(uid) &&
+        isValidMemberProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().isPublic == existing().isPublic &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['isOnline', 'lastSeen', 'updatedAt']) &&
+            incoming().lastSeen == request.time
+          ) ||
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'displayName',
+              'avatarUrl',
+              'avatarData',
+              'avatarColor',
+              'bio',
+              'statusText',
+              'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if false;
+
+      // Owner-only and admin-only private account metadata isolating email PII
+      match /private/{docId} {
+        allow get: if (isOwner(uid) || isAdmin()) && isValidId(uid) && isValidId(docId);
+        allow list: if false;
+
+        allow create: if isOwner(uid) &&
+          isValidId(uid) &&
+          docId == 'info' &&
+          isValidPrivateInfo(incoming()) &&
+          incoming().email == request.auth.token.email &&
+          incoming().createdAt == request.time;
+
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+
+    // Group chat messages (immutable; ONLY admin can delete any message)
+    match /messages/{messageId} {
+      allow get: if isVerifiedUser() && isValidId(messageId);
+      allow list: if isVerifiedUser() && existing().roomId == 'adda-main';
+
+      allow create: if isVerifiedUser() &&
+        isValidId(messageId) &&
+        isValidMessage(incoming()) &&
+        incoming().id == messageId &&
+        incoming().createdAt == request.time &&
+        (
+          incoming().type == 'text' ||
+          (incoming().type == 'voice' && existsAfter(/databases/$(database)/documents/voiceClips/$(messageId))) ||
+          ((incoming().type == 'image' || incoming().type == 'video') && existsAfter(/databases/$(database)/documents/mediaClips/$(messageId)))
+        );
+
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(messageId);
+    }
+
+    // Voice audio clips paired 1:1 atomically with voice messages
+    match /voiceClips/{messageId} {
+      allow get: if isVerifiedUser() && isValidId(messageId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(messageId) &&
+        isValidVoiceClip(incoming()) &&
+        incoming().id == messageId &&
+        incoming().createdAt == request.time &&
+        existsAfter(/databases/$(database)/documents/messages/$(messageId));
+
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(messageId);
+    }
+
+    // Photo & video attachment headers + sequential chunks (no list scraping; admin-only delete)
+    match /mediaClips/{messageId} {
+      allow get: if isVerifiedUser() && isValidId(messageId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser() &&
+        isValidId(messageId) &&
+        isValidMediaClip(incoming()) &&
+        incoming().id == messageId &&
+        incoming().createdAt == request.time &&
+        existsAfter(/databases/$(database)/documents/messages/$(messageId));
+
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(messageId);
+
+      match /chunks/{chunkId} {
+        allow get: if isVerifiedUser() && isValidId(messageId) && isValidId(chunkId);
+        allow list: if false;
+
+        allow create: if isVerifiedUser() &&
+          isValidId(messageId) &&
+          isValidId(chunkId) &&
+          chunkId.matches('^chunk_[0-5]$') &&
+          isValidMediaChunk(incoming()) &&
+          incoming().createdAt == request.time &&
+          existsAfter(/databases/$(database)/documents/mediaClips/$(messageId));
+
+        allow update: if false;
+        allow delete: if isAdmin() && isValidId(messageId) && isValidId(chunkId);
+      }
+    }
+
+    // Startup connectivity check sentinel (read/write denied)
+    match /test/{docId} {
+      allow read, write: if false;
+    }
+  }
+}

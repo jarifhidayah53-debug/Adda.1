@@ -1,0 +1,393 @@
+{
+  "entities": {
+    "MemberProfile": {
+      "title": "MemberProfile",
+      "description": "Public group member profile and live online presence inside আড্ডা (strictly no PII such as email or phone).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Authenticated user ID matching document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Member display name shown above messages and in the active users list.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "avatarUrl": {
+          "type": "string",
+          "description": "Optional HTTPS avatar URL from Google profile.",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "avatarData": {
+          "type": "string",
+          "description": "Optional compressed square JPEG data URL uploaded from the user's gallery.",
+          "minLength": 0,
+          "maxLength": 28000
+        },
+        "avatarColor": {
+          "type": "string",
+          "description": "Hex background color for initials fallback avatar.",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "bio": {
+          "type": "string",
+          "description": "Short member bio shown in profile view.",
+          "minLength": 0,
+          "maxLength": 180
+        },
+        "statusText": {
+          "type": "string",
+          "description": "Short live mood or status line.",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "isPublic": {
+          "type": "boolean",
+          "description": "Always true so verified group members can list active participants."
+        },
+        "isOnline": {
+          "type": "boolean",
+          "description": "Whether the member currently has an active session open."
+        },
+        "lastSeen": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest presence heartbeat."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the member joined আড্ডা."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest profile update."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "avatarUrl",
+        "avatarData",
+        "avatarColor",
+        "bio",
+        "statusText",
+        "isPublic",
+        "isOnline",
+        "lastSeen",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MemberPrivateInfo": {
+      "title": "MemberPrivateInfo",
+      "description": "Owner-only and admin-only private account metadata isolating user email PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "Immutable group chat message metadata supporting text, voice, image, video, and @mentions.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomId": {
+          "type": "string",
+          "enum": ["adda-main"],
+          "minLength": 9,
+          "maxLength": 9
+        },
+        "senderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "description": "Sender name displayed directly above/beside the message.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "senderAvatarColor": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^#[0-9a-fA-F]{6}$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["text", "voice", "image", "video"]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 2000
+        },
+        "voiceDurationSec": {
+          "type": "number",
+          "description": "Duration in seconds for voice messages, 0 otherwise."
+        },
+        "voiceMimeType": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 64
+        },
+        "mediaMimeType": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 64
+        },
+        "mediaChunkCount": {
+          "type": "number",
+          "description": "Number of chunks stored in /mediaClips/{id}/chunks (1..6 for image/video, 0 otherwise)."
+        },
+        "mediaFileName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "mentionedUids": {
+          "type": "array",
+          "description": "Bounded list (max 10) of user IDs mentioned with @ in this message."
+        },
+        "replyToId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "replyToName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 60
+        },
+        "replyToPreview": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 140
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "roomId",
+        "senderId",
+        "senderName",
+        "senderAvatarColor",
+        "type",
+        "text",
+        "voiceDurationSec",
+        "voiceMimeType",
+        "mediaMimeType",
+        "mediaChunkCount",
+        "mediaFileName",
+        "mentionedUids",
+        "replyToId",
+        "replyToName",
+        "replyToPreview",
+        "createdAt"
+      ]
+    },
+    "VoiceClip": {
+      "title": "VoiceClip",
+      "description": "Immutable compressed audio payload paired atomically 1:1 with a voice ChatMessage.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomId": {
+          "type": "string",
+          "enum": ["adda-main"],
+          "minLength": 9,
+          "maxLength": 9
+        },
+        "senderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "mimeType": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 64,
+          "pattern": "^audio\\/[a-zA-Z0-9.+;= \\-]+$"
+        },
+        "durationSec": {
+          "type": "number"
+        },
+        "audioBase64": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 480000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "roomId",
+        "senderId",
+        "mimeType",
+        "durationSec",
+        "audioBase64",
+        "createdAt"
+      ]
+    },
+    "MediaClip": {
+      "title": "MediaClip",
+      "description": "Metadata header for immutable image or video attachments paired atomically with a ChatMessage.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "roomId": {
+          "type": "string",
+          "enum": ["adda-main"],
+          "minLength": 9,
+          "maxLength": 9
+        },
+        "senderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "mediaType": {
+          "type": "string",
+          "enum": ["image", "video"]
+        },
+        "mimeType": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 64,
+          "pattern": "^(image|video)\\/[a-zA-Z0-9.+;= \\-]+$"
+        },
+        "fileName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "chunkCount": {
+          "type": "number",
+          "description": "Total number of base64 chunks stored in chunks subcollection (1..6)."
+        },
+        "sizeBytes": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "roomId",
+        "senderId",
+        "mediaType",
+        "mimeType",
+        "fileName",
+        "chunkCount",
+        "sizeBytes",
+        "createdAt"
+      ]
+    },
+    "MediaChunk": {
+      "title": "MediaChunk",
+      "description": "Sequential base64 chunk of an image or video attachment stored under /mediaClips/{messageId}/chunks/{chunkIndex}.",
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "number"
+        },
+        "senderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "data": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 480000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["index", "senderId", "data", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/members/{uid}": {
+      "schema": { "$ref": "#/entities/MemberProfile" },
+      "description": "Public group member directory and live online presence."
+    },
+    "/members/{uid}/private/{docId}": {
+      "schema": { "$ref": "#/entities/MemberPrivateInfo" },
+      "description": "Owner-only and admin-only private account data isolating email PII."
+    },
+    "/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Immutable group chat messages for আড্ডা supporting text, voice, image, video, and @mentions; deletable only by the admin."
+    },
+    "/voiceClips/{messageId}": {
+      "schema": { "$ref": "#/entities/VoiceClip" },
+      "description": "Atomic audio blobs fetched lazily per voice message; deletable only by the admin."
+    },
+    "/mediaClips/{messageId}": {
+      "schema": { "$ref": "#/entities/MediaClip" },
+      "description": "Metadata headers for image and video attachments; deletable only by the admin."
+    },
+    "/mediaClips/{messageId}/chunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/MediaChunk" },
+      "description": "Sequential base64 chunks (1..6) for image and video attachments; deletable only by the admin."
+    }
+  }
+}

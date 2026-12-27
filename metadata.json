@@ -1,0 +1,6 @@
+{
+  "name": "আড্ডা",
+  "description": "বন্ধুদের সাথে রিয়েল-টাইম গ্রুপ চ্যাট, ভয়েস মেসেজ, সক্রিয় সদস্যদের তালিকা এবং প্রোফাইল — আড্ডা।",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
