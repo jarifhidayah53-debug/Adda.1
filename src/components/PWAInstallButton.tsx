@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Download, Share, X, Smartphone } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
+import { IS_NATIVE_APK } from '../lib/firebase';
 
 interface PWAInstallButtonProps {
   variant?: 'sidebar' | 'compact' | 'primary';
@@ -10,7 +11,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 's
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showGuide, setShowGuide] = useState(false);
 
-  if (isInstalled) {
+  if (isInstalled || IS_NATIVE_APK) {
     return null;
   }
 

@@ -1,6 +1,9 @@
 export const APP_NAME = 'আড্ডা';
 export const ROOM_ID = 'adda-main' as const;
 export const ADMIN_EMAIL = 'jarifhidayah.53@gmail.com';
+export const GUEST_NAME_STORAGE_KEY = 'adda_guest_display_name';
+export const APP_VERSION_CODE = 11;
+export const APP_VERSION_NAME = '2.0.0';
 
 // Exact validation limits synchronized with firebase-blueprint.json & firestore.rules
 export const VALIDATION = {
@@ -28,6 +31,9 @@ export const VALIDATION = {
   MAX_VIDEO_BYTES: 2_050_000,
   MAX_MENTIONS: 10,
   REPLY_PREVIEW_MAX: 140,
+  RELEASE_VERSION_NAME_MAX: 32,
+  RELEASE_NOTES_MAX: 500,
+  RELEASE_URL_MAX: 500,
 } as const;
 
 // Presence threshold: consider member active if isOnline=true AND heartbeat within last 2.5 minutes

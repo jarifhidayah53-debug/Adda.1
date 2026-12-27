@@ -362,6 +362,65 @@
         }
       },
       "required": ["index", "senderId", "data", "createdAt"]
+    },
+    "AppRelease": {
+      "title": "AppRelease",
+      "description": "Owner-published Android app update metadata read by all chat users to prompt in-app updates without losing chats.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "enum": ["release"],
+          "minLength": 7,
+          "maxLength": 7
+        },
+        "latestVersionCode": {
+          "type": "number",
+          "description": "Integer Android versionCode of the latest published APK."
+        },
+        "latestVersionName": {
+          "type": "string",
+          "description": "Human-readable version name such as 1.8.0.",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "downloadUrl": {
+          "type": "string",
+          "description": "Optional HTTPS URL pointing to the new APK file.",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "releaseNotes": {
+          "type": "string",
+          "description": "Short summary of what changed in the update.",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "forceUpdate": {
+          "type": "boolean",
+          "description": "When true, non-admin users on older APK versions must update before continuing."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "latestVersionCode",
+        "latestVersionName",
+        "downloadUrl",
+        "releaseNotes",
+        "forceUpdate",
+        "updatedBy",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -388,6 +447,10 @@
     "/mediaClips/{messageId}/chunks/{chunkId}": {
       "schema": { "$ref": "#/entities/MediaChunk" },
       "description": "Sequential base64 chunks (1..6) for image and video attachments; deletable only by the admin."
+    },
+    "/appConfig/{docId}": {
+      "schema": { "$ref": "#/entities/AppRelease" },
+      "description": "Owner-controlled app update metadata readable by signed-in users and writable only by the admin."
     }
   }
 }

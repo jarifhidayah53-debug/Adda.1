@@ -1,0 +1,17 @@
+/index.html
+  Cache-Control: no-cache, no-store, must-revalidate
+/
+  Cache-Control: no-cache, no-store, must-revalidate
+/sw.js
+  Cache-Control: no-cache, no-store, must-revalidate
+/registerSW.js
+  Cache-Control: no-cache, no-store, must-revalidate
+/manifest.webmanifest
+  Cache-Control: no-cache, no-store, must-revalidate
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+/adda-app.apk
+  Content-Type: application/vnd.android.package-archive
+  Content-Disposition: attachment; filename="Adda-v3.apk"
+  Cache-Control: no-cache, no-store, must-revalidate
+

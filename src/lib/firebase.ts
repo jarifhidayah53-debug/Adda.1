@@ -1,5 +1,10 @@
 import { initializeApp } from 'firebase/app';
-import { GoogleAuthProvider, getAuth } from 'firebase/auth';
+import {
+  GoogleAuthProvider,
+  browserLocalPersistence,
+  getAuth,
+  setPersistence,
+} from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
@@ -7,8 +12,18 @@ const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 
+// Keep signed-in users logged in across mobile reloads and APK restarts
+void setPersistence(auth, browserLocalPersistence).catch(() => {
+  // Ignore if browser environment restricts localStorage persistence
+});
+
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+// True only inside the self-contained Android APK, which serves bundled assets on the authorized Firebase authDomain origin
+export const IS_NATIVE_APK =
+  typeof window !== 'undefined' &&
+  window.location.hostname === firebaseConfig.authDomain;
 
 export enum OperationType {
   CREATE = 'create',

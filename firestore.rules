@@ -24,8 +24,19 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
+    function isChatUser() {
+      return isSignedIn() && (
+        request.auth.token.email_verified == true ||
+        request.auth.token.firebase.sign_in_provider == 'anonymous'
+      );
+    }
+
     function isOwner(uid) {
       return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function isMemberOwner(uid) {
+      return isChatUser() && request.auth.uid == uid;
     }
 
     function isAdmin() {
@@ -329,14 +340,52 @@ service cloud.firestore {
         data.createdAt is timestamp;
     }
 
+    function isValidAppRelease(data) {
+      return data.keys().hasAll([
+          'id',
+          'latestVersionCode',
+          'latestVersionName',
+          'downloadUrl',
+          'releaseNotes',
+          'forceUpdate',
+          'updatedBy',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'latestVersionCode',
+          'latestVersionName',
+          'downloadUrl',
+          'releaseNotes',
+          'forceUpdate',
+          'updatedBy',
+          'updatedAt'
+        ]) &&
+        data.id is string &&
+        data.id == 'release' &&
+        data.latestVersionCode is number &&
+        data.latestVersionCode >= 1 &&
+        data.latestVersionCode <= 100000 &&
+        data.latestVersionName is string &&
+        data.latestVersionName.size() >= 1 &&
+        data.latestVersionName.size() <= 32 &&
+        isValidOptionalUrl(data.downloadUrl) &&
+        data.releaseNotes is string &&
+        data.releaseNotes.size() <= 500 &&
+        data.forceUpdate is bool &&
+        isValidId(data.updatedBy) &&
+        data.updatedBy == request.auth.uid &&
+        data.updatedAt is timestamp;
+    }
+
     // --- Collection Rules ---
 
     // Public group member directory and live presence (zero PII)
     match /members/{uid} {
-      allow get: if isVerifiedUser() && isValidId(uid);
-      allow list: if isVerifiedUser() && existing().isPublic == true;
+      allow get: if isChatUser() && isValidId(uid);
+      allow list: if isChatUser() && existing().isPublic == true;
 
-      allow create: if isOwner(uid) &&
+      allow create: if isMemberOwner(uid) &&
         isValidId(uid) &&
         isValidMemberProfile(incoming()) &&
         incoming().uid == uid &&
@@ -344,7 +393,7 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         incoming().lastSeen == request.time;
 
-      allow update: if isOwner(uid) &&
+      allow update: if isMemberOwner(uid) &&
         isValidId(uid) &&
         isValidMemberProfile(incoming()) &&
         incoming().uid == existing().uid &&
@@ -390,10 +439,10 @@ service cloud.firestore {
 
     // Group chat messages (immutable; ONLY admin can delete any message)
     match /messages/{messageId} {
-      allow get: if isVerifiedUser() && isValidId(messageId);
-      allow list: if isVerifiedUser() && existing().roomId == 'adda-main';
+      allow get: if isChatUser() && isValidId(messageId);
+      allow list: if isChatUser() && existing().roomId == 'adda-main';
 
-      allow create: if isVerifiedUser() &&
+      allow create: if isChatUser() &&
         isValidId(messageId) &&
         isValidMessage(incoming()) &&
         incoming().id == messageId &&
@@ -410,10 +459,10 @@ service cloud.firestore {
 
     // Voice audio clips paired 1:1 atomically with voice messages
     match /voiceClips/{messageId} {
-      allow get: if isVerifiedUser() && isValidId(messageId);
+      allow get: if isChatUser() && isValidId(messageId);
       allow list: if false;
 
-      allow create: if isVerifiedUser() &&
+      allow create: if isChatUser() &&
         isValidId(messageId) &&
         isValidVoiceClip(incoming()) &&
         incoming().id == messageId &&
@@ -426,10 +475,10 @@ service cloud.firestore {
 
     // Photo & video attachment headers + sequential chunks (no list scraping; admin-only delete)
     match /mediaClips/{messageId} {
-      allow get: if isVerifiedUser() && isValidId(messageId);
+      allow get: if isChatUser() && isValidId(messageId);
       allow list: if false;
 
-      allow create: if isVerifiedUser() &&
+      allow create: if isChatUser() &&
         isValidId(messageId) &&
         isValidMediaClip(incoming()) &&
         incoming().id == messageId &&
@@ -440,10 +489,10 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(messageId);
 
       match /chunks/{chunkId} {
-        allow get: if isVerifiedUser() && isValidId(messageId) && isValidId(chunkId);
+        allow get: if isChatUser() && isValidId(messageId) && isValidId(chunkId);
         allow list: if false;
 
-        allow create: if isVerifiedUser() &&
+        allow create: if isChatUser() &&
           isValidId(messageId) &&
           isValidId(chunkId) &&
           chunkId.matches('^chunk_[0-5]$') &&
@@ -454,6 +503,24 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isAdmin() && isValidId(messageId) && isValidId(chunkId);
       }
+    }
+
+    // Owner-published Android app update notice (readable by chat users, writable ONLY by admin)
+    match /appConfig/{docId} {
+      allow get: if isChatUser() && docId == 'release';
+      allow list: if false;
+
+      allow create: if isAdmin() &&
+        docId == 'release' &&
+        isValidAppRelease(incoming()) &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isAdmin() &&
+        docId == 'release' &&
+        isValidAppRelease(incoming()) &&
+        incoming().updatedAt == request.time;
+
+      allow delete: if false;
     }
 
     // Startup connectivity check sentinel (read/write denied)

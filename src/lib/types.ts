@@ -80,3 +80,14 @@ export interface ReplyTarget {
   senderName: string;
   preview: string;
 }
+
+export interface AppRelease {
+  id: 'release';
+  latestVersionCode: number;
+  latestVersionName: string;
+  downloadUrl: string;
+  releaseNotes: string;
+  forceUpdate: boolean;
+  updatedBy: string;
+  updatedAt: Timestamp | null;
+}

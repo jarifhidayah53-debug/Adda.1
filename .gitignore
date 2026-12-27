@@ -6,3 +6,8 @@ coverage/
 *.log
 .env*
 !.env.example
+.build-outputs/
+APK_DOWNLOAD/
+dev-dist/
+public/assets/aistudio/
+

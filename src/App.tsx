@@ -1,7 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  getRedirectResult,
   onAuthStateChanged,
+  signInAnonymously,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   type User,
 } from 'firebase/auth';
@@ -23,7 +26,6 @@ import {
   Loader2,
   Moon,
   Sun,
-  Users,
   WifiOff,
   PanelLeftClose,
   PanelLeftOpen,
@@ -33,10 +35,13 @@ import {
   db,
   googleProvider,
   handleFirestoreError,
+  IS_NATIVE_APK,
   OperationType,
   testConnection,
 } from './lib/firebase';
 import {
+  APP_VERSION_CODE,
+  GUEST_NAME_STORAGE_KEY,
   PRESENCE_ACTIVE_WINDOW_MS,
   PRESENCE_HEARTBEAT_MS,
   ROOM_ID,
@@ -47,7 +52,7 @@ import {
   pickAvatarColor,
   toBengaliNumber,
 } from './lib/constants';
-import type { ChatMessage, MemberProfile, PreparedMedia, ReplyTarget } from './lib/types';
+import type { AppRelease, ChatMessage, MemberProfile, PreparedMedia, ReplyTarget } from './lib/types';
 import { extractMentionedUids } from './lib/media';
 import { useTheme } from './hooks/useTheme';
 import { useOnlineStatus } from './hooks/usePWAInstall';
@@ -57,7 +62,36 @@ import { MessageBubble } from './components/MessageBubble';
 import { Composer } from './components/Composer';
 import { ProfileModal } from './components/ProfileModal';
 import { Avatar } from './components/Avatar';
-import { PWAInstallButton } from './components/PWAInstallButton';
+import { UpdatePromptModal } from './components/UpdatePromptModal';
+import { UpdateManagerModal } from './components/UpdateManagerModal';
+
+function formatAuthError(code: string): string {
+  switch (code) {
+    case 'auth/popup-closed-by-user':
+      return 'লগইন উইন্ডোটি বন্ধ হয়ে গেছে। আবার চেষ্টা করুন অথবা নিচের বিকল্প বাটনটি চাপুন।';
+    case 'auth/popup-blocked':
+      return 'ব্রাউজার পপ-আপ ব্লক করেছে। নিচের বিকল্প বাটন দিয়ে সাইন ইন করুন।';
+    case 'auth/cancelled-popup-request':
+      return 'আগের লগইন চেষ্টা বাতিল হয়েছে। আবার চেষ্টা করুন।';
+    case 'auth/network-request-failed':
+      return 'ইন্টারনেট সংযোগ পাওয়া যায়নি। নেট চালু করে আবার চেষ্টা করুন।';
+    case 'auth/unauthorized-domain':
+      return `এই ঠিকানা (${window.location.hostname}) Firebase Authorized Domains-এ নেই।`;
+    case 'auth/operation-not-allowed':
+    case 'auth/admin-restricted-operation':
+      return 'Firebase Console-এ Anonymous Login চালু করা নেই। Authentication → Sign-in method → Anonymous চালু (Enable) করে Save করুন, তারপর আবার চেষ্টা করুন।';
+    case 'auth/web-storage-unsupported':
+      return 'এই ফোনের ব্রাউজার/অ্যাপে স্টোরেজ বা কুকি বন্ধ আছে। কুকি চালু করে আবার চেষ্টা করুন।';
+    case 'auth/internal-error':
+      return 'Google লগইন পেজ লোড হতে সমস্যা হয়েছে। ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।';
+    case 'auth/invalid-credential':
+      return 'Google অ্যাকাউন্ট যাচাই করা যায়নি। আবার চেষ্টা করুন।';
+    default:
+      return code
+        ? `Google দিয়ে সাইন ইন করা যায়নি (${code})। নিচের বিকল্প বাটন চেষ্টা করুন।`
+        : 'Google দিয়ে সাইন ইন করা যায়নি। আবার চেষ্টা করুন।';
+  }
+}
 
 export default function App() {
   const { theme, toggleTheme } = useTheme();
@@ -79,6 +113,9 @@ export default function App() {
   const [clockTick, setClockTick] = useState(() => Date.now());
   const [showScrollBottom, setShowScrollBottom] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [latestRelease, setLatestRelease] = useState<AppRelease | null>(null);
+  const [dismissedVersionCode, setDismissedVersionCode] = useState<number | null>(null);
+  const [showUpdateManager, setShowUpdateManager] = useState(false);
 
   const feedRef = useRef<HTMLDivElement | null>(null);
   const stickToBottomRef = useRef(true);
@@ -105,20 +142,61 @@ export default function App() {
     };
   }, []);
 
-  // Auth listener
+  // Auth listener + catch Google redirect sign-in result cleanly on mobile/APK
   useEffect(() => {
+    let active = true;
+    let authStateSeen = false;
+    let redirectDone = false;
+
+    const markReadyIfSettled = () => {
+      if (active && authStateSeen && redirectDone) {
+        setAuthReady(true);
+      }
+    };
+
+    void getRedirectResult(auth)
+      .then((result) => {
+        if (!active) return;
+        if (result?.user) {
+          setUser(result.user);
+          setAuthError(null);
+        }
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        const code = (error as { code?: string })?.code || '';
+        if (code && code !== 'auth/no-auth-event') {
+          setAuthError(formatAuthError(code));
+        }
+      })
+      .finally(() => {
+        redirectDone = true;
+        if (active) {
+          setAuthLoading(false);
+        }
+        markReadyIfSettled();
+      });
+
     const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
+      if (!active) return;
       setUser(nextUser);
-      setAuthReady(true);
-      if (!nextUser) {
+      authStateSeen = true;
+      if (nextUser) {
+        setAuthError(null);
+        setAuthReady(true);
+      } else {
         setMembers([]);
         setMessages([]);
         setMessagesLoaded(false);
         setSelectedProfile(null);
         setReplyTo(null);
+        markReadyIfSettled();
       }
     });
-    return unsubscribe;
+    return () => {
+      active = false;
+      unsubscribe();
+    };
   }, []);
 
   // Lightweight local clock tick to expire stale online indicators without extra DB reads
@@ -129,11 +207,12 @@ export default function App() {
 
   const uid = user?.uid ?? null;
   const emailVerified = Boolean(user?.emailVerified);
+  const canChat = Boolean(user && (user.emailVerified || user.isAnonymous));
   const isAdmin = isAdminEmail(user?.email, user?.emailVerified);
 
   const markPresence = useCallback(
     async (online: boolean) => {
-      if (!uid || !emailVerified) return;
+      if (!uid || !canChat) return;
       const memberRef = doc(db, 'members', uid);
       try {
         await updateDoc(memberRef, {
@@ -145,24 +224,31 @@ export default function App() {
         // Ignore if doc hasn't been created yet or user just signed out
       }
     },
-    [uid, emailVerified],
+    [uid, canChat],
   );
 
   // Ensure member profile exists + manage live online presence heartbeat
   useEffect(() => {
-    if (!authReady || !user || !uid || !emailVerified) return;
+    if (!authReady || !user || !uid || !canChat) return;
     let cancelled = false;
 
     const initMember = async () => {
-      const memberPath = `members/${uid}`;
       const memberRef = doc(db, 'members', uid);
       try {
         const snap = await getDoc(memberRef);
         if (cancelled) return;
 
+        let savedGuestName = '';
+        try {
+          savedGuestName = window.localStorage.getItem(GUEST_NAME_STORAGE_KEY)?.trim() || '';
+        } catch {
+          // Ignore restricted storage
+        }
+
         if (!snap.exists()) {
           const fallbackName =
             user.displayName?.trim() ||
+            savedGuestName ||
             user.email?.split('@')[0]?.trim() ||
             'নতুন বন্ধু';
           const safePhotoUrl =
@@ -184,7 +270,8 @@ export default function App() {
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
-          if (user.email) {
+          // Store email PII strictly for verified accounts (never anonymous guests)
+          if (user.emailVerified && user.email) {
             batch.set(doc(db, 'members', uid, 'private', 'info'), {
               uid,
               email: user.email.slice(0, 200),
@@ -200,7 +287,8 @@ export default function App() {
           });
         }
       } catch (error) {
-        handleFirestoreError(error, OperationType.WRITE, memberPath);
+        console.error('Member init failed:', error);
+        showToast('প্রোফাইল তৈরি করতে সমস্যা হয়েছে—ইন্টারনেট দেখে আবার চেষ্টা করুন।');
       }
     };
 
@@ -233,11 +321,11 @@ export default function App() {
       document.removeEventListener('visibilitychange', handleVisibility);
       window.removeEventListener('pagehide', handlePageHide);
     };
-  }, [authReady, user, uid, emailVerified, markPresence]);
+  }, [authReady, user, uid, canChat, markPresence, showToast]);
 
   // Live members subscription (strictly matches security rule resource.data.isPublic == true)
   useEffect(() => {
-    if (!authReady || !uid || !emailVerified) return;
+    if (!authReady || !uid || !canChat) return;
     const path = 'members';
     const q = query(collection(db, path), where('isPublic', '==', true), limit(100));
     const unsubscribe = onSnapshot(
@@ -251,11 +339,11 @@ export default function App() {
       },
     );
     return unsubscribe;
-  }, [authReady, uid, emailVerified]);
+  }, [authReady, uid, canChat]);
 
   // Live messages subscription (no composite index needed; client sorts chronologically)
   useEffect(() => {
-    if (!authReady || !uid || !emailVerified) return;
+    if (!authReady || !uid || !canChat) return;
     const path = 'messages';
     const q = query(
       collection(db, path),
@@ -280,7 +368,26 @@ export default function App() {
       },
     );
     return unsubscribe;
-  }, [authReady, uid, emailVerified]);
+  }, [authReady, uid, canChat]);
+
+  // Live owner-published app update notice (triggers automatically on app open)
+  useEffect(() => {
+    if (!authReady || !uid || !canChat) return;
+    const unsubscribe = onSnapshot(
+      doc(db, 'appConfig', 'release'),
+      (snap) => {
+        if (snap.exists()) {
+          setLatestRelease(snap.data() as AppRelease);
+        } else {
+          setLatestRelease(null);
+        }
+      },
+      () => {
+        // Non-blocking if release config hasn't been created yet
+      },
+    );
+    return unsubscribe;
+  }, [authReady, uid, canChat]);
 
   // Classify members into online vs offline
   const isMemberOnline = useCallback(
@@ -353,20 +460,80 @@ export default function App() {
     setShowScrollBottom(!nearBottom && messages.length > 0);
   };
 
-  // Sign in handler
+  // Passwordless name-only sign-in (Anonymous Auth — zero password, instant chat access)
+  const handleGuestSignIn = async (displayName: string) => {
+    setAuthLoading(true);
+    setAuthError(null);
+    const cleanName = displayName.trim().slice(0, VALIDATION.DISPLAY_NAME_MAX);
+    try {
+      window.localStorage.setItem(GUEST_NAME_STORAGE_KEY, cleanName);
+    } catch {
+      // Ignore if storage is restricted
+    }
+    try {
+      await signInAnonymously(auth);
+    } catch (error) {
+      const code = (error as { code?: string })?.code || '';
+      setAuthError(formatAuthError(code));
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  // Sign in handler:
+  // - Inside the Android APK (same-origin authorized Firebase domain): use redirect directly so there are zero popup race issues
+  // - On web browsers: use popup first (with auto-fallback to redirect if blocked)
   const handleSignIn = async () => {
     setAuthLoading(true);
     setAuthError(null);
+    if (IS_NATIVE_APK) {
+      try {
+        await signInWithRedirect(auth, googleProvider);
+        return;
+      } catch (redirectErr) {
+        const rCode = (redirectErr as { code?: string })?.code || '';
+        setAuthError(formatAuthError(rCode));
+        setAuthLoading(false);
+        return;
+      }
+    }
     try {
       await signInWithPopup(auth, googleProvider);
     } catch (error) {
-      const code = (error as { code?: string })?.code;
-      if (code === 'auth/popup-closed-by-user') {
-        setAuthError('লগইন পপ-আপটি বন্ধ হয়ে গেছে। আবার চেষ্টা করুন।');
+      const code = (error as { code?: string })?.code || '';
+      if (
+        code === 'auth/popup-blocked' ||
+        code === 'auth/operation-not-supported-in-this-environment'
+      ) {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirectErr) {
+          const rCode = (redirectErr as { code?: string })?.code || '';
+          setAuthError(formatAuthError(rCode));
+        }
       } else {
-        setAuthError('Google দিয়ে লগইন করা যায়নি। আবার চেষ্টা করুন।');
+        setAuthError(formatAuthError(code));
       }
     } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  // Dedicated alternate sign-in button (popup inside APK, redirect on web)
+  const handleSignInAlternate = async () => {
+    setAuthLoading(true);
+    setAuthError(null);
+    try {
+      if (IS_NATIVE_APK) {
+        await signInWithPopup(auth, googleProvider);
+        setAuthLoading(false);
+      } else {
+        await signInWithRedirect(auth, googleProvider);
+      }
+    } catch (error) {
+      const code = (error as { code?: string })?.code || '';
+      setAuthError(formatAuthError(code));
       setAuthLoading(false);
     }
   };
@@ -579,6 +746,33 @@ export default function App() {
     }
   };
 
+  // Admin-only publish app update notice to all users' phones
+  const handlePublishUpdate = async (payload: {
+    latestVersionCode: number;
+    latestVersionName: string;
+    downloadUrl: string;
+    releaseNotes: string;
+    forceUpdate: boolean;
+  }) => {
+    if (!uid || !isAdmin) return;
+    const path = 'appConfig/release';
+    try {
+      await setDoc(doc(db, 'appConfig', 'release'), {
+        id: 'release',
+        latestVersionCode: payload.latestVersionCode,
+        latestVersionName: payload.latestVersionName,
+        downloadUrl: payload.downloadUrl,
+        releaseNotes: payload.releaseNotes,
+        forceUpdate: payload.forceUpdate,
+        updatedBy: uid,
+        updatedAt: serverTimestamp(),
+      });
+      showToast('নতুন আপডেট নোটিশ সবার ফোনে পাঠানো হয়েছে।');
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, path);
+    }
+  };
+
   // Group messages with Bengali date headers
   const messageItems = useMemo(() => {
     const items: Array<
@@ -615,10 +809,16 @@ export default function App() {
 
   // Signed out -> welcome / sign-in gate
   if (!user) {
-    return <AuthGate onSignIn={handleSignIn} loading={authLoading} error={authError} />;
+    return (
+      <AuthGate
+        onGuestSignIn={handleGuestSignIn}
+        onSignIn={handleSignIn}
+        onSignInRedirect={handleSignInAlternate}
+        loading={authLoading}
+        error={authError}
+      />
+    );
   }
-
-  const onlinePreview = onlineMembers.slice(0, 3);
 
   return (
     <div className="flex h-screen w-full overflow-hidden bg-[#F6F7F5] text-[#141C1A] supports-[height:100dvh]:h-[100dvh] dark:bg-[#0E1413] dark:text-[#EDF2F0]">
@@ -635,6 +835,7 @@ export default function App() {
               if (currentProfile) setSelectedProfile(currentProfile);
             }}
             isAdmin={isAdmin}
+            onOpenUpdateManager={isAdmin ? () => setShowUpdateManager(true) : undefined}
           />
         </aside>
       )}
@@ -682,33 +883,6 @@ export default function App() {
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
-            {/* Active users quick avatars + count trigger (opens member drawer on mobile) */}
-            <button
-              type="button"
-              onClick={() => setShowMobileMembers(true)}
-              aria-label="অনলাইনে থাকা সদস্যদের তালিকা দেখুন"
-              className="flex min-h-[40px] items-center gap-2 rounded-xl px-2 py-1 transition hover:bg-[#F1F4F2] lg:hidden dark:hover:bg-white/10"
-            >
-              <div className="flex -space-x-2">
-                {onlinePreview.map((m) => (
-                  <div key={m.uid} className="rounded-full ring-2 ring-white dark:ring-[#131B19]">
-                    <Avatar
-                      name={m.displayName}
-                      avatarData={m.avatarData}
-                      avatarUrl={m.avatarUrl}
-                      color={m.avatarColor}
-                      size="xs"
-                    />
-                  </div>
-                ))}
-              </div>
-              <Users className="h-4 w-4 text-[#5C6B66] dark:text-slate-300" />
-            </button>
-
-            <div className="lg:hidden">
-              <PWAInstallButton variant="compact" />
-            </div>
-
             <button
               type="button"
               onClick={toggleTheme}
@@ -776,6 +950,21 @@ export default function App() {
           <div className="flex shrink-0 items-center justify-center gap-2 bg-amber-600 px-4 py-1.5 text-xs font-medium text-white">
             <WifiOff className="h-3.5 w-3.5" />
             <span>ইন্টারনেট সংযোগ নেই — অফলাইন মোড চলছে।</span>
+          </div>
+        )}
+
+        {/* Unverified Non-Anonymous Email Notice (safety guard) */}
+        {!canChat && (
+          <div className="flex shrink-0 items-center justify-center gap-2 bg-amber-600 px-4 py-1.5 text-xs font-medium text-white">
+            <span>চ্যাট শুরু করতে নাম দিয়ে অথবা যাচাইকৃত Google অ্যাকাউন্ট দিয়ে প্রবেশ করুন।</span>
+          </div>
+        )}
+
+        {/* Brief profile initialization notice right after first sign-up */}
+        {canChat && !currentProfile && networkOnline && (
+          <div className="flex shrink-0 items-center justify-center gap-2 bg-[#0F766E]/10 px-4 py-1.5 text-xs font-medium text-[#0F766E] dark:bg-teal-400/15 dark:text-teal-200">
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            <span>আপনার প্রোফাইল তৈরি হচ্ছে — এক মুহূর্ত অপেক্ষা করুন...</span>
           </div>
         )}
 
@@ -909,6 +1098,7 @@ export default function App() {
               isDrawer
               onClose={() => setShowMobileMembers(false)}
               isAdmin={isAdmin}
+              onOpenUpdateManager={isAdmin ? () => setShowUpdateManager(true) : undefined}
             />
           </div>
         </div>
@@ -933,6 +1123,26 @@ export default function App() {
           onSignOut={selectedProfile.uid === user.uid ? handleSignOut : undefined}
         />
       )}
+
+      {/* Owner-only App Update Publisher */}
+      {isAdmin && showUpdateManager && (
+        <UpdateManagerModal
+          currentRelease={latestRelease}
+          onClose={() => setShowUpdateManager(false)}
+          onPublish={handlePublishUpdate}
+        />
+      )}
+
+      {/* Automatic App Update Prompt for older installed versions */}
+      {latestRelease &&
+        latestRelease.latestVersionCode > APP_VERSION_CODE &&
+        dismissedVersionCode !== latestRelease.latestVersionCode && (
+          <UpdatePromptModal
+            release={latestRelease}
+            isAdmin={isAdmin}
+            onDismiss={() => setDismissedVersionCode(latestRelease.latestVersionCode)}
+          />
+        )}
     </div>
   );
 }
